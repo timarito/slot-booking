@@ -1,0 +1,4 @@
+// Заглушка. Форма входа — подзадача 4.
+export function LoginPage() {
+  return <h1 className="text-2xl font-semibold">Log in</h1>;
+}

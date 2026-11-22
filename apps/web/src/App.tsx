@@ -1,8 +1,23 @@
-// Заглушка корневого компонента: роутинг и провайдеры (TanStack Query) появятся в своих задачах.
-export function App() {
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+
+type Router = ReturnType<typeof createBrowserRouter>;
+
+interface AppProps {
+  router: Router;
+  queryClient: QueryClient;
+}
+
+// Роутер и QueryClient приходят снаружи, а не создаются здесь. Оба — долгоживущие объекты
+// с собственным состоянием (история, кеш): созданные внутри компонента, они пересоздавались бы
+// при каждом монтировании (а StrictMode монтирует дважды). Заодно тесты подставляют свои экземпляры.
+// QueryClientProvider снаружи RouterProvider: loader'ы (подзадача 3) и страницы работают с одним кешем.
+export function App({ router, queryClient }: AppProps) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50">
-      <h1 className="text-2xl font-semibold text-slate-900">Slot Booking</h1>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      {/* RouterProvider из react-router/dom: он подключает flushSync из react-dom для синхронных обновлений. */}
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }
