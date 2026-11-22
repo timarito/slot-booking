@@ -1,5 +1,5 @@
 import { ApiError, type ApiClient, type Schemas, unwrap } from '../api/client';
-import { clearAccessToken, setAccessToken } from './token';
+import { clearAccessToken, getAccessToken, setAccessToken } from './token';
 
 // Тот же ответ, что у /auth/login: access-токен и пользователь.
 export type AuthSession = Schemas['LoginResponseDto'];
@@ -13,6 +13,16 @@ export type RefreshSession = () => Promise<AuthSession | null>;
  */
 export interface Locks {
   request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+}
+
+export interface SessionRefresherOptions {
+  /** Web Locks; не передан (браузер без Web Locks) — только защита внутри вкладки. */
+  locks?: Locks | undefined;
+  /**
+   * Сессия была и закончилась: refresh ответил 401, хотя токен в памяти был. Гость при старте
+   * приложения (токена ещё нет) — не «истечение», колбэк не вызывается.
+   */
+  onExpired?: () => void;
 }
 
 // Имя блокировки общее для всех вкладок одного origin.
@@ -32,10 +42,11 @@ const REFRESH_LOCK = 'slot-booking:auth-refresh';
  *    раньше. Cookie у вкладок общая, поэтому B отправит уже новый токен, и повторного использования
  *    не будет. Если вкладку закроют посреди refresh, браузер сам освободит блокировку.
  *    https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API
- *
- * `locks` не передан (браузер без Web Locks) — остаётся только защита внутри вкладки.
  */
-export function createSessionRefresher(client: ApiClient, locks?: Locks): RefreshSession {
+export function createSessionRefresher(
+  client: ApiClient,
+  { locks, onExpired }: SessionRefresherOptions = {},
+): RefreshSession {
   let inFlight: Promise<AuthSession | null> | null = null;
 
   async function requestRefresh(): Promise<AuthSession | null> {
@@ -46,7 +57,11 @@ export function createSessionRefresher(client: ApiClient, locks?: Locks): Refres
     } catch (error) {
       // 401 — сессия окончательно мертва (истекла, отозвана, cookie нет): гость.
       if (error instanceof ApiError && error.status === 401) {
+        const hadSession = getAccessToken() !== null;
         clearAccessToken();
+        if (hadSession) {
+          onExpired?.();
+        }
         return null;
       }
       // Сеть или 5xx: о сессии мы ничего не узнали — токен не трогаем, ошибку отдаём вызывающему.

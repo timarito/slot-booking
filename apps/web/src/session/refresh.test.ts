@@ -1,9 +1,9 @@
 import { HttpResponse } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, createApiClient } from '../api/client';
 import { API_URL, FRESH_TOKEN, problem, refreshHandler, user } from '../test/auth-fixtures';
 import { server } from '../test/msw';
-import { type Locks, createSessionRefresher } from './refresh';
+import { type Locks, type SessionRefresherOptions, createSessionRefresher } from './refresh';
 import { clearAccessToken, getAccessToken, setAccessToken } from './token';
 
 /** Эксклюзивная блокировка в памяти — как navigator.locks, которого нет в jsdom. */
@@ -19,8 +19,8 @@ function createLocks(): Locks {
   };
 }
 
-const newRefresher = (locks?: Locks) =>
-  createSessionRefresher(createApiClient({ baseUrl: API_URL }), locks);
+const newRefresher = (options?: SessionRefresherOptions) =>
+  createSessionRefresher(createApiClient({ baseUrl: API_URL }), options);
 
 afterEach(() => {
   clearAccessToken();
@@ -62,8 +62,8 @@ describe('createSessionRefresher', () => {
     server.use(handler);
     // Два refresher'а — две вкладки: общий промис их не связывает, только блокировка.
     const locks = createLocks();
-    const tabA = newRefresher(locks);
-    const tabB = newRefresher(locks);
+    const tabA = newRefresher({ locks });
+    const tabB = newRefresher({ locks });
 
     await Promise.all([tabA(), tabB()]);
 
@@ -78,6 +78,21 @@ describe('createSessionRefresher', () => {
 
     await expect(newRefresher()()).resolves.toBeNull();
     expect(getAccessToken()).toBeNull();
+  });
+
+  it('reports expiry only when there was a session', async () => {
+    const { handler } = refreshHandler(() => problem(401, 'refresh-token-invalid'));
+    server.use(handler);
+    const onExpired = vi.fn();
+    const refresh = newRefresher({ onExpired });
+
+    // Старт приложения у гостя: токена не было — это не истечение.
+    await refresh();
+    expect(onExpired).not.toHaveBeenCalled();
+
+    setAccessToken('stale-token');
+    await refresh();
+    expect(onExpired).toHaveBeenCalledOnce();
   });
 
   it('keeps the token and rethrows when the server fails', async () => {

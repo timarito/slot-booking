@@ -70,6 +70,13 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+      // React Router прерывает middleware и loader'ы брошенным Response: `throw redirect('/login')`.
+      // Это его контракт, а не ошибка; остальные не-Error значения бросать по-прежнему нельзя.
+      // https://typescript-eslint.io/rules/only-throw-error/#allow
+      '@typescript-eslint/only-throw-error': [
+        'error',
+        { allow: [{ from: 'lib', name: 'Response' }] },
+      ],
     },
   },
   {

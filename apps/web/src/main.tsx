@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { App } from './App';
 import { createQueryClient } from './query-client';
-import { routes } from './routes';
+import { createRoutes } from './routes';
+import { redirectOnSessionExpiry } from './session/session-expiry';
 import './index.css';
 
 const container = document.getElementById('root');
@@ -14,7 +15,9 @@ if (!container) {
 
 // Создаются один раз, вне дерева React (так требует React Router для data router).
 const queryClient = createQueryClient();
-const router = createBrowserRouter(routes);
+const router = createBrowserRouter(createRoutes(queryClient));
+// Отписка не нужна: и роутер, и подписка живут, пока открыта вкладка.
+redirectOnSessionExpiry(queryClient, router);
 
 // StrictMode в dev намеренно рендерит компоненты и запускает эффекты дважды, чтобы выявить
 // побочные эффекты в рендере и эффекты без cleanup. В продакшен-сборке не влияет ни на что.
