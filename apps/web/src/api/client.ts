@@ -81,13 +81,3 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     ...options,
   });
 }
-
-// Fail fast, как env-валидация в api: без адреса API приложение бесполезно, и лучше сразу
-// увидеть причину, чем «Failed to fetch» на каждом запросе.
-const baseUrl = import.meta.env.VITE_API_URL;
-if (!baseUrl) {
-  throw new Error('VITE_API_URL is not set. Copy apps/web/.env.example to apps/web/.env.');
-}
-
-/** Клиент приложения. Access-токен добавит middleware в задаче про клиентскую аутентификацию. */
-export const api = createApiClient({ baseUrl });
