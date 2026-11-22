@@ -51,21 +51,26 @@ function isProblemDetails(value: unknown): value is ProblemDetails {
  *   const user = await unwrap(api.GET('/me'));
  * Сетевая ошибка (сервер недоступен, CORS) — это отклонённый fetch: она пролетает как есть.
  */
-export async function unwrap<Data>(
-  request: Promise<
-    | { data: Data; error?: never; response: Response }
-    | { data?: never; error: unknown; response: Response }
-  >,
-): Promise<Data> {
+export async function unwrap<
+  Result extends { data?: unknown; error?: unknown; response: Response },
+>(request: Promise<Result>): Promise<SuccessData<Result>> {
   const result = await request;
-  if (result.error !== undefined) {
+  // По статусу, а не по `error !== undefined`: у ответа с ошибкой и пустым телом
+  // (Content-Length: 0) openapi-fetch отдаёт error: undefined — это всё равно ошибка.
+  if (!result.response.ok) {
     throw new ApiError(
       result.response.status,
       isProblemDetails(result.error) ? result.error : undefined,
     );
   }
-  return result.data as Data;
+  return result.data as SuccessData<Result>;
 }
+
+// Тип данных успешной ветки ответа openapi-fetch. Выводить его из параметра вида
+// `{ data: Data } | { data?: never }` нельзя: TS берёт кандидата и из ветки ошибки,
+// и Data превращается в `T | undefined`. Ветка ошибки здесь отсеивается: `data?: never`
+// не подходит под обязательное `data`.
+type SuccessData<Result> = Result extends { data: infer Data } ? Data : never;
 
 export function createApiClient(options: ClientOptions = {}): ApiClient {
   return createClient<paths>({
