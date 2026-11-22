@@ -1,41 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { createMemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { api } from './api';
 import { App } from './App';
 import { createQueryClient } from './query-client';
 import { createRoutes } from './routes';
-import { redirectOnSessionExpiry } from './session/session-expiry';
-import { clearAccessToken } from './session/token';
 import { API_URL, problem, refreshHandler, user } from './test/auth-fixtures';
 import { server } from './test/msw';
-
-const cleanups: (() => void)[] = [];
-
-afterEach(() => {
-  cleanups.splice(0).forEach((cleanup) => {
-    cleanup();
-  });
-  // Токен — состояние модуля, оно переживает тест.
-  clearAccessToken();
-});
-
-// Memory router: история в памяти, а не в window.location — каждый тест стартует с нужного URL.
-// Собирается так же, как в main.tsx.
-function renderApp(path: string) {
-  const queryClient = createQueryClient();
-  const router = createMemoryRouter(createRoutes(queryClient), { initialEntries: [path] });
-  cleanups.push(redirectOnSessionExpiry(queryClient, router));
-  render(<App router={router} queryClient={queryClient} />);
-  return router;
-}
-
-const signedIn = () => server.use(refreshHandler().handler);
-const guest = () => server.use(refreshHandler(() => problem(401, 'refresh-token-invalid')).handler);
-
-const location = (router: ReturnType<typeof renderApp>) =>
-  router.state.location.pathname + router.state.location.search;
+import { guest, location, renderApp, signedIn } from './test/render-app';
 
 describe('App routing', () => {
   it.each([
@@ -62,8 +35,10 @@ describe('App routing', () => {
     const router = renderApp('/login');
 
     // fireEvent достаточно для клика по ссылке; user-event (эмуляция ввода как у человека)
-    // понадобится для форм в подзадаче 4.
-    fireEvent.click(await screen.findByRole('link', { name: 'Sign up' }));
+    // нужен для форм (pages/*.test.tsx).
+    // Ссылка «Sign up» есть и в шапке, и под формой — берём из шапки.
+    const header = await screen.findByRole('banner');
+    fireEvent.click(within(header).getByRole('link', { name: 'Sign up' }));
 
     expect(await screen.findByRole('heading', { name: 'Sign up' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/register');
